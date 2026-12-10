@@ -18,6 +18,15 @@ function calculate(s,start=0){
  if(issues.length)for(const k of ['grade','voucher','personal'])total[k]=null;
  return {rows,total,remaining:issues.length?null:remaining,issues};
 }
+function subsidyBalances(s,start=0,view='all'){
+ const end=view==='all'?11:+view;
+ const scoped={...s,programs:s.programs.map(p=>({...p,months:p.months.map((m,i)=>i>end?{...m,active:false}:m)}))};
+ const r=calculate(scoped,start),b=r.remaining;
+ return {gradeEligible:s.grade===3,voucherEligible:s.voucher,
+ grade1:s.grade!==3||start>=5||!b||(start>0&&start<5&&s.opening.grade1===null)?null:b.grade1,
+ grade2:s.grade!==3||!b||(start>5&&s.opening.grade2===null)?null:b.grade2,
+ voucher:!s.voucher||!b||(start>0&&s.opening.voucher===null)?null:b.voucher};
+}
 function migrate(raw){
  if(raw.version===2)return validate(raw);
  if(raw.version!==1)throw Error('지원하지 않는 백업 형식입니다.');
@@ -35,5 +44,5 @@ function validate(d){
  for(const p of s.programs){checkId(p.id);if(typeof p.name!=='string'||!p.name.trim()||p.name.length>80||!['monthly','session'].includes(p.mode)||!Array.isArray(p.months)||p.months.length!==12)fail('프로그램 정보 형식 오류');for(const m of p.months){if(typeof m.active!=='boolean'||typeof m.extrasConfirmed!=='boolean'||!['rate','book','material','kit'].every(k=>int(m[k]))||!int(m.count,1000)||!(m.sourceAmount===null||int(m.sourceAmount)))fail('월별 금액 형식 오류');}}
  }}return d;
 }
-const API={months,catalog,emptyMonth,amounts,calculate,migrate,validate};if(typeof module!=='undefined'&&module.exports)module.exports=API;else root.Ledger=API;
+const API={months,catalog,emptyMonth,amounts,calculate,subsidyBalances,migrate,validate};if(typeof module!=='undefined'&&module.exports)module.exports=API;else root.Ledger=API;
 })(globalThis);

@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict'),E=require('./dist/engine.js');
+const s={id:'s',name:'합성학생',grade:3,voucher:true,identityConfirmed:true,opening:{grade1:0,grade2:0,voucher:0},programs:[]};
+assert.deepEqual(E.subsidyBalances(s,8),{gradeEligible:true,voucherEligible:true,grade1:null,grade2:250000,voucher:800000});
+s.opening.grade2=100000;s.opening.voucher=50000;assert.equal(E.subsidyBalances(s,8).grade2,150000);assert.equal(E.subsidyBalances(s,8).voucher,750000);
+s.programs=[{id:'p',name:'미술',mode:'monthly',months:E.months.map((_,i)=>({...E.emptyMonth(E.catalog.find(c=>c.name==='미술')),active:i===8||i===9,extrasConfirmed:true}))}];
+assert.equal(E.subsidyBalances(s,8,8).grade2,113000);assert.equal(E.subsidyBalances(s,8,9).grade2,76000);
+s.opening.grade2=250000;assert.equal(E.subsidyBalances(s,8,8).grade2,0);assert.equal(E.subsidyBalances(s,8,8).voucher,713000);
+s.grade=4;s.voucher=false;assert.equal(E.subsidyBalances(s,8).gradeEligible,false);assert.equal(E.subsidyBalances(s,8).voucherEligible,false);
+s.grade=3;s.voucher=true;s.programs=[];s.opening.grade2=null;s.opening.voucher=null;assert.equal(E.subsidyBalances(s,8).grade2,null);assert.equal(E.subsidyBalances(s,8).voucher,null);
+s.opening.grade1=250000;assert.equal(E.subsidyBalances(s,5).grade2,250000);assert.equal(E.subsidyBalances(s,0).voucher,800000);
+console.log('PASS subsidy eligibility, unused limits, prior usage, month-end balances, exhaustion, unknown usage, August reset');

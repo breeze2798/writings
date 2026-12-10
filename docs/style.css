@@ -10,3 +10,5 @@ aside nav button:hover{background:#315d9f;color:white}.student-totals{display:gr
 @media(max-width:1200px){.filters{grid-template-columns:repeat(3,minmax(0,1fr))}.filters .search-field{grid-column:span 2}main{padding:22px}.toolbar{align-items:flex-start;flex-direction:column}}
 @media(max-width:800px){aside{width:175px;padding:24px 14px}.brand{font-size:17px}main{margin-left:175px;padding:18px}.filters{grid-template-columns:repeat(2,minmax(0,1fr))}.filters .search-field{grid-column:1/-1}.cards strong{font-size:20px}}
 @media(max-width:650px){aside{position:static;width:100%;padding:14px 16px}main{margin:0;padding:14px}.panel{padding:14px}.cards article{padding:12px}.cards{gap:8px}h1{font-size:23px}.pagination{gap:4px}.pagination button{min-width:28px;padding:6px}.pagination span{width:100%;text-align:center;margin:4px 0}.list-meta{font-size:11px}.filters input,.filters select{font-size:14px}}
+
+.balance-period{display:block;font-size:12px;white-space:nowrap;line-height:1.8}.student-totals .balance-period{color:#233f68;margin:0}.student-totals strong>.muted{font-size:14px;font-weight:500}
