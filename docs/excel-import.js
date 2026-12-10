@@ -7,12 +7,37 @@ const aliases={grade:['학년'],room:['반'],number:['번호','출석번호'],na
 const studentKey=s=>[s.grade,s.room,s.number,s.name].join('|');
 function columns(row){const found={};for(const [key,names] of Object.entries(aliases)){const i=row.findIndex(v=>names.includes(norm(v)));if(i>=0)found[key]=i;}return ['grade','room','number','name'].every(k=>k in found)?found:null;}
 function numeric(v,max,label){if(typeof v==='string')v=v.trim().replace(/,/g,'').replace(/원$/,'');if(v===''||v===null||v===undefined||!/^\d+$/.test(String(v))||!Number.isSafeInteger(Number(v))||Number(v)>max)throw Error(`${label}: 올바른 0 이상의 정수를 입력하세요.`);return Number(v);}
+
+function parseClassSheet(sheetName,sheet,rows,XLSX){
+ const gradeMatch=norm(sheetName).match(/^([1-6])학년$/);if(!gradeMatch)return null;
+ const isHeader=r=>r.some(v=>['이름','성명'].includes(norm(v)))&&r.some(v=>norm(v).replace(/[,·]/g,'')==='월수금')&&r.some(v=>norm(v).replace(/[,·]/g,'')==='화목');
+ if(!rows.some(isHeader))return null;
+ const records=[],errors=[];let room=null,map=null,examinedStudents=0,excludedCustom=0,excludedCare=0;
+ for(let i=0;i<rows.length;i++){const row=rows[i],classMatch=norm(row[0]).match(/^(\d+)반$/);if(classMatch){room=Number(classMatch[1]);map=null;continue;}
+ if(isHeader(row)){map={number:row.findIndex(v=>['순','번호','출석번호'].includes(norm(v))),name:row.findIndex(v=>['이름','성명'].includes(norm(v))),courses:row.map((v,c)=>({v:norm(v).replace(/[,·]/g,''),c})).filter(o=>['월수금','화목'].includes(o.v)).map(o=>o.c),care:row.findIndex(v=>norm(v)==='돌봄')};continue;}
+ if(row.every(v=>v===null||v===undefined||String(v).trim()===''))continue;
+ const location=sheetName+' '+(i+1)+'행';
+ try{if(!map||!room||map.number<0)throw Error('반 또는 명단 머리글을 확인하세요.');
+ if(row.every((v,c)=>c===map.number||v===null||v===undefined||String(v).trim()===''))continue;
+ for(const c of [map.number,map.name,...map.courses]){const cell=sheet[XLSX.utils.encode_cell({r:i,c})];if(cell?.f||cell?.t==='e')throw Error('수식 또는 오류 셀이 있습니다. 값으로 저장해 주세요.');}
+ const number=numeric(row[map.number],999,'번호'),name=String(row[map.name]??'').trim();if(!number||!name)throw Error('번호와 이름을 확인하세요.');examinedStudents++;
+ if(map.care>=0&&row[map.care])excludedCare++;
+ for(const col of map.courses)for(const raw of String(row[col]??'').split(/[\n\r;,/]+/)){const course=raw.trim();if(!course)continue;if(/^[（(]\s*맞\s*[）)]/.test(course)){excludedCustom++;continue;}
+ const nameOnly=programName(course).replace(/[A-Za-z]$/,'');const found=E.catalog.find(c=>c.name===nameOnly);if(!found)throw Error('알 수 없는 수강과목: '+course);
+ records.push({grade:Number(gradeMatch[1]),room,number,name,program:found.name,rawProgram:course,rawCourse:course,location,values:{}});
+ }
+ }catch(err){errors.push(location+': '+err.message);}
+ }
+ return {records,errors,examinedStudents,excludedCustom,excludedCare};
+}
+
 function parse(workbook,XLSX){
  if(workbook.SheetNames.length>100)throw Error('시트가 너무 많습니다. 100개 이하로 나눠 주세요.');
- const records=[],warnings=[],errors=[],sheets=[],skipped=[];let readRows=0;
+ const records=[],warnings=[],errors=[],sheets=[],skipped=[];let readRows=0;const classSummary={sheets:0,examinedStudents:0,excludedCustom:0,excludedCare:0};
  for(const sheetName of workbook.SheetNames){const sheet=workbook.Sheets[sheetName];if(!sheet?.['!ref']){skipped.push(sheetName);continue;}
  const range=XLSX.utils.decode_range(sheet['!ref']);if(range.e.r>20000||range.e.c>100)throw Error(`${sheetName}: 읽기 범위가 너무 큽니다. 빈 서식을 정리하거나 명단만 새 파일에 저장하세요.`);
  const rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:null,blankrows:true,range:0});let header=-1,map;
+ const matrix=parseClassSheet(sheetName,sheet,rows,XLSX);if(matrix){records.push(...matrix.records);errors.push(...matrix.errors);sheets.push(sheetName);classSummary.sheets++;for(const k of ['examinedStudents','excludedCustom','excludedCare'])classSummary[k]+=matrix[k];readRows+=matrix.records.length;if(readRows>10000)throw Error('한 번에 10,000건 이하만 불러올 수 있습니다.');continue;}
  for(let i=0;i<Math.min(rows.length,40);i++){map=columns(rows[i]);if(map){header=i;break;}}
  if(header<0){skipped.push(sheetName);continue;}sheets.push(sheetName);
  const sheetProgram=E.catalog.find(c=>c.name===programName(sheetName));
@@ -34,7 +59,8 @@ function parse(workbook,XLSX){
  if(!sheets.length)throw Error('학년·반·번호·성명(또는 이름) 머리글을 찾지 못했습니다.');
  if(!records.length&&!errors.length)throw Error('불러올 학생이 없습니다.');
  if(skipped.length)warnings.push('명단 머리글이 없어 제외된 시트: '+skipped.join(', '));
- return {records,warnings,errors,sheets,skipped};
+ if(classSummary.sheets)warnings.push('학년·반별 수강 현황: 전체 학생 '+classSummary.examinedStudents+'명 확인. (맞) 과목 '+classSummary.excludedCustom+'건과 돌봄 '+classSummary.excludedCare+'건은 제외했습니다. 선택형 수강과목이 있는 학생만 등록합니다. A·B·C·D 표시는 수업반으로 구분하여 원본 과목명에 보존합니다.');
+ return {records,warnings,errors,sheets,skipped,classSummary};
 }
 function merge(db,parsed,options){
  const {year,month,kind,overwrite=false}=options;
@@ -60,6 +86,7 @@ function merge(db,parsed,options){
  m.extrasConfirmed=(!c.event||(c.event==='book'?'book' in v:'kit' in v));
  const standard=m.rate-Math.min(3000,m.rate)+m.book+m.material+m.kit;
  if(m.sourceAmount!==null&&standard!==m.sourceAmount)m.extrasConfirmed=false;
+ if(record.rawCourse)m.sourceCourse=record.rawCourse;
  if(!m.extrasConfirmed)stats.pendingCosts++;if(p.months[month].active)stats.updated++;else stats.enrollments++;p.months[month]=m;
  }
  const groupMap=new Map();for(const s of list){const k=[s.grade,s.room,s.number].join('-');if(!groupMap.has(k))groupMap.set(k,[]);groupMap.get(k).push(s);}

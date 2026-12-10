@@ -17,4 +17,10 @@ test('오류가 있어도 기존 DB를 변경하지 않음',()=>{const db=I.merg
 test('파일 내 중복은 한 번만 등록',()=>{const p=sample();p.records.push(structuredClone(p.records[0]));const r=I.merge(empty(),p,opts);assert.equal(r.stats.duplicates,1);assert.equal(r.stats.enrollments,1);});
 test('학생 기본 명단은 수강 내역 없이 등록',()=>{const r=I.merge(empty(),sample(),{...opts,kind:'students'});assert.equal(r.next.years[2026][0].programs.length,0);});
 if(process.argv[2]&&process.argv[3])test('제공된 XLS 418건·XLSX 76명 실제 파일 통합',()=>{const p=I.parse(X.read(fs.readFileSync(process.argv[2]),{type:'buffer'}),X),v=I.parse(X.read(fs.readFileSync(process.argv[3]),{type:'buffer'}),X);assert.equal(p.records.length,418);assert.equal(v.records.length,76);assert.equal(p.errors.length+v.errors.length,0);const r=I.merge(I.merge(empty(),p,opts).next,v,{...opts,kind:'voucher'});assert.equal(r.next.years[2026].length,291);assert.equal(r.next.years[2026].filter(s=>s.voucher).length,76);assert.equal(r.next.years[2026].flatMap(s=>s.programs).length,418);assert.equal(I.merge(r.next,p,opts).stats.kept,418);E.validate(r.next);});
+test('학년별 수강 현황: 맞춤·돌봄·빈 자리 제외 및 수업반 보존',()=>{
+ const p=I.parse(workbook([['1반'],['순','남/여','이름','월,수,금','화목','돌봄'],[1,'남','합성학생','(맞)놀이체육A\n한자B','컴퓨터2 D','돌봄'],[2],[3,'여','합성학생둘',null,'(맞)체스A',null]],'2학년'),X);
+ assert.equal(p.errors.length,0);assert.equal(p.records.length,2);assert.equal(p.classSummary.excludedCustom,2);assert.equal(p.classSummary.excludedCare,1);
+ const r=I.merge(empty(),p,{...opts,month:8});assert.equal(r.next.years[2026].length,1);assert.equal(r.next.years[2026][0].programs[0].months[8].sourceCourse,'한자B');
+ const bad=I.parse(workbook([['1반'],['순','이름','월,수,금','화목'],[1,null,'미술A',null]],'1학년'),X);assert.equal(bad.errors.length,1);
+});
 console.log(`All ${count} Excel import checks passed.`);

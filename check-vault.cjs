@@ -1,0 +1,27 @@
+const assert=require('node:assert/strict'),V=require('./dist/vault.js');
+(async()=>{
+ const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+ const data={version:2,years:{2026:[{name:'합성검증학생'}]},settings:{}};
+ const first=await V.create('Synthetic-password-2026',data,storage);
+ assert.equal(storage.getItem(V.KEY),null);first.session.commit();
+ assert.ok(!storage.getItem(V.KEY).includes('합성검증학생'));
+ assert.deepEqual(await (await V.open('Synthetic-password-2026',storage)).read(),data);
+ await assert.rejects(V.open('incorrect',storage));
+ await first.session.save({...data,sequence:1});
+ await Promise.all([first.session.save({...data,sequence:2}),first.session.save({...data,sequence:3})]);
+ assert.equal((await first.session.read()).sequence,3);
+ const backup=await first.session.backup();
+ assert.equal((await V.readBackup(backup.envelope,first.recoveryKey,true)).sequence,3);
+ const before=storage.getItem(V.KEY);
+ await assert.rejects(V.recover('invalid','Replacement-password',storage));assert.equal(storage.getItem(V.KEY),before);
+ const recovered=await V.recover(first.recoveryKey,'Replacement-password',storage);
+ assert.equal(storage.getItem(V.KEY),before);recovered.session.commit();
+ assert.equal((await (await V.open('Replacement-password',storage)).read()).sequence,3);
+ await assert.rejects(V.open('Synthetic-password-2026',storage));
+ await assert.rejects(V.recover(first.recoveryKey,'Third-password',storage));
+ assert.equal((await V.readBackup(backup.envelope,'Synthetic-password-2026')).sequence,3);
+ const tampered=structuredClone(backup.envelope);tampered.data.ciphertext='AAAA'+tampered.data.ciphertext.slice(4);
+ await assert.rejects(V.readBackup(tampered,'Synthetic-password-2026'));
+ await recovered.session.close();await assert.rejects(recovered.session.save(data));
+ console.log('PASS encrypted storage, password, recovery rotation, backup, ordered saves, tamper detection, lock');
+})().catch(e=>{console.error(e);process.exitCode=1;});
