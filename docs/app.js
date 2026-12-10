@@ -5,7 +5,7 @@ const KEY='afterschool-ledger-v2',OLD='afterschool-ledger-v1';
 const $=s=>document.querySelector(s),uid=()=>crypto.randomUUID(),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const won=n=>n===null?'<span class="pending">확인 필요</span>':n.toLocaleString('ko-KR')+'원';
 const group=s=>`${s.grade}-${s.room}-${s.number}`,labelMonth=i=>`${+year+(i>9?1:0)}년 ${months[i]}월`;
-let db=initialData,year='2026',selected=null,view='all',onSave,results=new Map(),loadFailed=false,page=1;
+let db=initialData,year='2026',selected=null,view=String(initialData.settings?.[2026]?.start??0),onSave,results=new Map(),loadFailed=false,page=1;
 
 function students(){return db.years[year]||[]}
 function start(){return db.settings[year]?.start??0}
@@ -31,8 +31,9 @@ $('#form').onsubmit=async e=>{e.preventDefault();try{if(await onSave(Object.from
 function render(){
  results=new Map(students().map(s=>[s.id,calculate(s,start())]));
  $('#year').value=year;$('#start').innerHTML=selectOptions(months.map((m,i)=>[i,`${i>9?'다음 해 ':''}${m}월`]),start());
- if(view!=='all'&&+view<start())view='all';
- $('#view').innerHTML=selectOptions([['all','계산 기간 전체'],...months.map((m,i)=>[i,`${i>9?'다음 해 ':''}${m}월`]).slice(start())],view);
+ if(view==='all'||+view<start())view=String(start());
+ $('#view').innerHTML=selectOptions(months.map((m,i)=>[i,labelMonth(i)]).slice(start()),view);
+ $('#statsTitle').textContent=labelMonth(+view)+' 통계결과';
  $('#period').textContent=`${year}학년도 · ${labelMonth(start())}부터 계산`;
  const allRows=[...results.values()].flatMap(visibleRows),t=summarize(allRows),pending=students().filter(s=>visibleRows(results.get(s.id)).some(r=>r.personal===null)).length;
  $('#studentCount').textContent=`${students().filter(s=>visibleRows(results.get(s.id)).length).length} / ${students().length}명`;
@@ -43,14 +44,14 @@ function render(){
  $('#shown').textContent=`검색 결과 ${listing.total}명 · ${listing.from}–${listing.to}명 표시`;
  const first=Math.max(1,Math.min(page-2,listing.pages-4)),numbers=Array.from({length:Math.min(5,listing.pages)},(_,i)=>first+i);
  $('#pagination').innerHTML=`<button data-page="1" ${page===1?'disabled':''} aria-label="첫 페이지">처음</button><button data-page="${page-1}" ${page===1?'disabled':''}>이전</button>${numbers.map(n=>`<button data-page="${n}" ${page===n?'aria-current="page"':''} aria-label="${n}페이지">${n}</button>`).join('')}<button data-page="${page+1}" ${page===listing.pages?'disabled':''}>다음</button><button data-page="${listing.pages}" ${page===listing.pages?'disabled':''} aria-label="마지막 페이지">마지막</button><span>${page} / ${listing.pages} 페이지</span>`;
- $('#students').innerHTML=list.length?`<div class="scroll"><table><thead><tr><th>학생 / 학년-반-번호</th><th class="course-column">수강 과목</th><th>지원 대상</th><th>총비용</th><th>기본지원</th><th>초3 지원금 잔액</th><th>자유수강권 잔액</th><th>개인 부담</th><th>확인 상태</th></tr></thead><tbody>${list.map(s=>{const r=results.get(s.id),t=summarize(visibleRows(r));return `<tr class="${selected===s.id?'selected':''}"><td><button class="student-name" data-student="${s.id}">${esc(s.name)}</button><small class="sub">${group(s)}</small></td><td class="course-column"><div class="course-tags">${[...new Set(visibleRows(r).map(row=>row.programName))].map(name=>`<span class="course-tag">${esc(name)}</span>`).join('')||'<span class="muted">수강 없음</span>'}</div></td><td>${s.grade===3?'<span class="badge">초3</span>':''} ${s.voucher?'<span class="badge blue">자유수강권</span>':''}${s.grade!==3&&!s.voucher?'일반':''}</td>${['gross','base','grade','voucher','personal'].map(k=>`<td class="${k==='personal'?'personal':''}">${k==='grade'||k==='voucher'?balanceHTML(s,k):won(t[k])}</td>`).join('')}<td><span class="${r.issues.length?'pending':'muted'}">${r.issues.length?'확인 필요':r.rows.length?'입력 완료':'수강 없음'}</span></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">해당하는 학생이 없습니다.</div>';
+ $('#students').innerHTML=list.length?`<div class="scroll"><table><thead><tr><th>학생 / 학년-반-번호</th><th class="course-column">수강 과목</th><th>지원 대상</th><th>납부할 금액</th><th>초3 지원금 잔액</th><th>자유수강권 잔액</th><th>확인 상태</th></tr></thead><tbody>${list.map(s=>{const r=results.get(s.id),t=summarize(visibleRows(r));return `<tr class="${selected===s.id?'selected':''}"><td><button class="student-name" data-student="${s.id}">${esc(s.name)}</button><small class="sub">${group(s)}</small></td><td class="course-column"><div class="course-tags">${[...new Set(visibleRows(r).map(row=>row.programName))].map(name=>`<span class="course-tag">${esc(name)}</span>`).join('')||'<span class="muted">수강 없음</span>'}</div></td><td>${s.grade===3?'<span class="badge">초3</span>':''} ${s.voucher?'<span class="badge blue">자유수강권</span>':''}${s.grade!==3&&!s.voucher?'일반':''}</td>${['personal','grade','voucher'].map(k=>`<td class="${k==='personal'?'personal':''}">${k==='grade'||k==='voucher'?balanceHTML(s,k):won(t[k])}</td>`).join('')}<td><span class="${r.issues.length?'pending':'muted'}">${r.issues.length?'확인 필요':r.rows.length?'입력 완료':'수강 없음'}</span></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">해당하는 학생이 없습니다.</div>';
  renderDetail();
 }
-function renderDetail(){const s=current();$('#detail').hidden=!s;if(!s)return;const r=results.get(s.id),st=start();
+function renderDetail(){const s=current();$('#detail').hidden=false;if(!s){$('#detail').innerHTML='<div class="payment-placeholder"><h2>학생별 납부금액 산출 결과</h2><p>위 목록에서 학생 이름을 선택해 주세요.</p></div>';return;}const r=results.get(s.id),st=start();
  const openingFields=s.grade===3&&st>0&&st<5?numberField('grade1','3월~계산 시작 월 직전까지 초3 사용액',s.opening.grade1,250000,false):s.grade===3&&st>5?numberField('grade2','8월~계산 시작 월 직전까지 초3 사용액',s.opening.grade2,250000,false):'';
  const vf=s.voucher&&st>0?numberField('voucher','3월~계산 시작 월 직전까지 자유수강권 사용액',s.opening.voucher,800000,false):'';
 
- $('#detail').innerHTML=`<div class="section-title"><div><span class="eyebrow">STUDENT LEDGER</span><h2>${esc(s.name)} <small>${group(s)}</small></h2><p>${s.grade===3?'초3 지원 대상 · ':''}${s.voucher?'자유수강권 대상':'자유수강권 비대상'}</p></div><div class="button-group"><button data-action="edit">학생 정보</button><button data-action="merge">중복 학생 병합</button><button data-action="delete" class="danger">삭제</button><button data-action="add" class="primary">+ 프로그램</button></div></div>
+ $('#detail').innerHTML=`<div class="payment-result"><div><span>${labelMonth(+view)} 납부할 금액</span><h2>${esc(s.name)} <small>${group(s)}</small></h2></div><strong>${won(summarize(visibleRows(r)).personal)}</strong></div><div class="section-title"><div><span class="eyebrow">STUDENT LEDGER</span><h2>${esc(s.name)} <small>${group(s)}</small></h2><p>${s.grade===3?'초3 지원 대상 · ':''}${s.voucher?'자유수강권 대상':'자유수강권 비대상'}</p></div><div class="button-group"><button data-action="edit">학생 정보</button><button data-action="merge">중복 학생 병합</button><button data-action="delete" class="danger">삭제</button><button data-action="add" class="primary">+ 프로그램</button></div></div>
  <div class="student-totals">${Object.entries({gross:'총비용',base:'기본지원',grade:'초3 지원금 잔액',voucher:'자유수강권 잔액',personal:'개인 부담'}).map(([k,title])=>`<div class="${k==='personal'?'personal':''}"><span>${title}</span><strong>${k==='grade'||k==='voucher'?balanceHTML(s,k):won(summarize(visibleRows(r))[k])}</strong></div>`).join('')}</div>
  ${r.issues.length?`<div class="warning-box">${r.issues.map(esc).join(' · ')}</div>`:''}${s.sourceNote?`<p class="source-note">원본 확인: ${esc(s.sourceNote)}</p>`:''}
  ${openingFields||vf?`<form id="openingForm" class="opening"><div><h3>기존 지원금 사용액</h3><p>${labelMonth(st)} 이전 사용액만 입력하세요. 사용한 적이 없다면 <b>0</b>을 입력하세요. 빈칸은 미확인 상태입니다.</p></div><div class="opening-fields">${openingFields}${vf}<button class="primary" type="submit">사용액 저장</button></div></form>`:''}
@@ -84,11 +85,13 @@ $('#courseFilter').innerHTML=selectOptions([['','전체 강좌'],...catalog.map(
 function filterChanged(){page=1;selected=null;render();}
 $('#search').oninput=filterChanged;for(const id of ['filter','gradeFilter','courseFilter'])$('#'+id).onchange=filterChanged;
 $('#resetFilters').onclick=()=>{resetFilters();selected=null;render();};
-$('#pagination').onclick=e=>{const b=e.target.closest('[data-page]');if(!b||b.disabled)return;page=+b.dataset.page;selected=null;render();$('#studentPanel').scrollIntoView({behavior:'smooth',block:'start'});};$('#view').onchange=e=>{view=e.target.value;page=1;selected=null;render();};$('#year').onchange=e=>{if(!e.target.checkValidity()||!e.target.value){e.target.value=year;return;}year=e.target.value;selected=null;view='all';resetFilters();render();};
+$('#pagination').onclick=e=>{const b=e.target.closest('[data-page]');if(!b||b.disabled)return;page=+b.dataset.page;selected=null;render();$('#studentPanel').scrollIntoView({behavior:'smooth',block:'start'});};$('#view').onchange=e=>{view=e.target.value;page=1;selected=null;render();};$('#year').onchange=e=>{if(!e.target.checkValidity()||!e.target.value){e.target.value=year;return;}year=e.target.value;selected=null;view=String(start());resetFilters();render();};
 $('#start').onchange=e=>{const n=+e.target.value;if(n===start())return;e.target.value=String(start());modal('계산 시작 월 변경',`<p>${labelMonth(n)}부터 계산합니다.</p><p>기존 사용액의 기준일이 달라지므로 모든 학생의 기존 사용액을 미확인으로 되돌립니다. 수강 내역과 비용은 보존됩니다.</p><label class="check"><input type="checkbox" required> 새 기준일에 맞춰 기존 사용액을 다시 입력하겠습니다.</label>`,()=>{(db.settings[year]??={}).start=n;db.years[year]??=[];for(const s of students())s.opening={grade1:null,grade2:null,voucher:null};view=String(n);});};
 $('#navStudents').onclick=()=>{$('#searchPanel').scrollIntoView({behavior:'smooth'});$('#search').focus({preventScroll:true});};
 $('#navRules').onclick=$('#openRules').onclick=()=>$('#rulesDialog').showModal();
 $('#closeRules').onclick=()=>$('#rulesDialog').close();
+$('#openStats').onclick=()=>$('#statsDialog').showModal();
+$('#closeStats').onclick=()=>$('#statsDialog').close();
 function download(name,data,type){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([data],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 $('#backup').onclick=async()=>{if(!await save())return;download('방과후수강료계산-암호화백업.json',JSON.stringify(await vaultSession.backup()),'application/json');};
 async function applyImported(next,importYear,importMonth){validate(next);await vaultSession.save(next);db=next;loadFailed=false;year=String(importYear);selected=null;view=String(importMonth??start());resetFilters();toast('자료를 불러왔습니다.');}
