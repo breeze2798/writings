@@ -49,7 +49,7 @@ function render(){
 function renderDetail(){const s=current();$('#detail').hidden=!s;if(!s)return;const r=results.get(s.id),st=start();
  const openingFields=s.grade===3&&st>0&&st<5?numberField('grade1','3월~계산 시작 월 직전까지 초3 사용액',s.opening.grade1,250000,false):s.grade===3&&st>5?numberField('grade2','8월~계산 시작 월 직전까지 초3 사용액',s.opening.grade2,250000,false):'';
  const vf=s.voucher&&st>0?numberField('voucher','3월~계산 시작 월 직전까지 자유수강권 사용액',s.opening.voucher,800000,false):'';
- 
+
  $('#detail').innerHTML=`<div class="section-title"><div><span class="eyebrow">STUDENT LEDGER</span><h2>${esc(s.name)} <small>${group(s)}</small></h2><p>${s.grade===3?'초3 지원 대상 · ':''}${s.voucher?'자유수강권 대상':'자유수강권 비대상'}</p></div><div class="button-group"><button data-action="edit">학생 정보</button><button data-action="merge">중복 학생 병합</button><button data-action="delete" class="danger">삭제</button><button data-action="add" class="primary">+ 프로그램</button></div></div>
  <div class="student-totals">${Object.entries({gross:'총비용',base:'기본지원',grade:'초3 지원금 잔액',voucher:'자유수강권 잔액',personal:'개인 부담'}).map(([k,title])=>`<div class="${k==='personal'?'personal':''}"><span>${title}</span><strong>${k==='grade'||k==='voucher'?balanceHTML(s,k):won(summarize(visibleRows(r))[k])}</strong></div>`).join('')}</div>
  ${r.issues.length?`<div class="warning-box">${r.issues.map(esc).join(' · ')}</div>`:''}${s.sourceNote?`<p class="source-note">원본 확인: ${esc(s.sourceNote)}</p>`:''}
@@ -86,7 +86,9 @@ $('#search').oninput=filterChanged;for(const id of ['filter','gradeFilter','cour
 $('#resetFilters').onclick=()=>{resetFilters();selected=null;render();};
 $('#pagination').onclick=e=>{const b=e.target.closest('[data-page]');if(!b||b.disabled)return;page=+b.dataset.page;selected=null;render();$('#studentPanel').scrollIntoView({behavior:'smooth',block:'start'});};$('#view').onchange=e=>{view=e.target.value;page=1;selected=null;render();};$('#year').onchange=e=>{if(!e.target.checkValidity()||!e.target.value){e.target.value=year;return;}year=e.target.value;selected=null;view='all';resetFilters();render();};
 $('#start').onchange=e=>{const n=+e.target.value;if(n===start())return;e.target.value=String(start());modal('계산 시작 월 변경',`<p>${labelMonth(n)}부터 계산합니다.</p><p>기존 사용액의 기준일이 달라지므로 모든 학생의 기존 사용액을 미확인으로 되돌립니다. 수강 내역과 비용은 보존됩니다.</p><label class="check"><input type="checkbox" required> 새 기준일에 맞춰 기존 사용액을 다시 입력하겠습니다.</label>`,()=>{(db.settings[year]??={}).start=n;db.years[year]??=[];for(const s of students())s.opening={grade1:null,grade2:null,voucher:null};view=String(n);});};
-$('#navStudents').onclick=()=>$('#studentPanel').scrollIntoView({behavior:'smooth'});$('#navRules').onclick=()=>{$('#rules').open=true;$('#rules').scrollIntoView({behavior:'smooth'});};
+$('#navStudents').onclick=()=>{$('#searchPanel').scrollIntoView({behavior:'smooth'});$('#search').focus({preventScroll:true});};
+$('#navRules').onclick=$('#openRules').onclick=()=>$('#rulesDialog').showModal();
+$('#closeRules').onclick=()=>$('#rulesDialog').close();
 function download(name,data,type){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([data],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 $('#backup').onclick=async()=>{if(!await save())return;download('방과후수강료계산-암호화백업.json',JSON.stringify(await vaultSession.backup()),'application/json');};
 async function applyImported(next,importYear,importMonth){validate(next);await vaultSession.save(next);db=next;loadFailed=false;year=String(importYear);selected=null;view=String(importMonth??start());resetFilters();toast('자료를 불러왔습니다.');}
