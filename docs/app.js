@@ -69,6 +69,11 @@ function collectDetail(){
 // Keep the focused field intact until the action collects its current value.
 $('#detail').addEventListener('pointerdown',e=>{if(e.target.closest('button[data-action]'))e.preventDefault();});
 function collectOpening(){const f=$('#openingForm');if(!f)return true;if(!f.reportValidity())return false;for(const [k,v] of new FormData(f))if(['grade1','grade2','voucher'].includes(k))current().opening[k]=v===''?null:+v;return true;}
+window.prepareLedgerLogout=async()=>{
+ if(committing)return false;
+ if(editSnapshot){if(!confirm('수정 중인 내용을 저장하고 로그아웃할까요? 취소하면 수정 화면으로 돌아갑니다.'))return false;if(!collectDetail())return false;committing=true;syncEditControls();const ok=await save(true);committing=false;if(!ok){syncEditControls();return false;}editSnapshot=null;}
+ return true;
+};
 window.addEventListener('beforeunload',e=>{if(editSnapshot){e.preventDefault();e.returnValue='';}});
 
 function renderDetail(){const s=current();$('#detail').hidden=false;if(!s){$('#detail').innerHTML='<div class="payment-placeholder"><h2>학생별 납부금액 산출 결과</h2><p>위 목록에서 학생 이름을 선택해 주세요.</p></div>';return;}const r=results.get(s.id),st=start();
