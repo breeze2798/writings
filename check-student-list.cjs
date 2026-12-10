@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict'),S=require('./dist/student-list.js');
+const students=Array.from({length:45},(_,i)=>({id:String(i),name:'합성학생'+i,grade:i<25?3:4,room:2,number:i+1,voucher:i%2===0,programs:[{name:i%2?'한자':'미술',months:Array.from({length:12},(_,m)=>({active:m===8}))}]}));
+const results=new Map(students.map(s=>[s.id,{issues:[]}]));
+const pick=o=>S.select(students,results,o);
+assert.equal(pick().items.length,20);assert.equal(pick({page:2}).from,21);assert.equal(pick({page:3}).items.length,5);assert.equal(pick({page:99}).page,3);
+assert.equal(pick({grade:'3',course:'미술'}).total,13);
+assert.equal(pick({query:'3-2-10'}).items[0].id,'9');assert.equal(pick({query:'3학년 2반 10번'}).items[0].id,'9');
+assert.equal(pick({query:'합성학생44'}).total,1);assert.equal(pick({course:'미술',month:9}).total,0);
+assert.equal(pick({course:'미술',month:8}).total,23);assert.equal(pick({course:'미술',start:9}).total,0);
+assert.equal(pick({query:'없는학생',page:3}).page,1);assert.equal(pick({query:'없는학생'}).from,0);
+assert.equal(pick({grade:'3',course:'미술',status:'voucher'}).total,13);
+console.log('PASS combined filters, identity search, selected-month enrollment, 20-row pages, final/empty pages');
